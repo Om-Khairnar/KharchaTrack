@@ -55,7 +55,12 @@ export default function AuthPage() {
       });
 
       if (error) {
-        setError(error.message);
+        // Handle specific Supabase error codes
+        if (error.code === 'over_email_send_rate_limit') {
+          setError('Too many login attempts. Please wait a few minutes before trying again, or use a different email address.');
+        } else {
+          setError(error.message);
+        }
       } else {
         setMessage('Check your email for a magic link to continue!');
       }
