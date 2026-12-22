@@ -6,17 +6,21 @@ import GmailActions from '@/components/GmailActions';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-
+// Match the actual database schema
 interface Transaction {
   id: string;
-  sender: string;
-  subject: string;
+  user_id: string;
+  gmail_message_id: string;
   amount: number;
   currency: string;
-  date: string;
   description: string;
+  merchant: string | null;
+  transaction_date: string;
   category: string | null;
+  category_confidence: number | null;
+  raw_email_content: string;
+  processed_at: string | null;
+  created_at: string;
 }
 
 type GmailConnection = Database['public']['Tables']['gmail_connections']['Row'] | null;
@@ -48,13 +52,14 @@ async function getGmailConnection(userId: string): Promise<GmailConnection> {
 export default async function Dashboard() {
   const supabase = await createServerSupabaseClient();
 
-  const { data: { session } } = await supabase.auth.getSession();
+  // Security best practice: use getUser() instead of getSession() to validate token with Supabase Auth server
+  const { data: { user } } = await supabase.auth.getUser();
 
-  if (!session?.user) {
+  if (!user) {
     redirect('/auth');
   }
 
-  const userId = session.user.id;
+  const userId = user.id;
   const transactions = await getTransactions(userId);
   const gmailConnection = await getGmailConnection(userId);
 
@@ -81,7 +86,7 @@ export default async function Dashboard() {
           <div className="flex items-center space-x-4">
             <div className="text-right">
               <p className="text-sm text-gray-600">Welcome back</p>
-              <p className="font-medium text-gray-900">{session.user.email}</p>
+              <p className="font-medium text-gray-900">{user.email}</p>
             </div>
             <form action="/api/logout" method="POST">
               <button
@@ -201,10 +206,10 @@ export default async function Dashboard() {
                   {transactions.slice(0, 10).map((transaction) => (
                     <tr key={transaction.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-6 py-4 text-sm text-gray-900">
-                        {new Date(transaction.date).toLocaleDateString()}
+                        {new Date(transaction.transaction_date).toLocaleDateString()}
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-900 font-medium">{transaction.sender}</td>
-                      <td className="px-6 py-4 text-sm text-gray-500">{transaction.subject}</td>
+                      <td className="px-6 py-4 text-sm text-gray-900 font-medium">{transaction.merchant || '-'}</td>
+                      <td className="px-6 py-4 text-sm text-gray-500">{transaction.description}</td>
                       <td className="px-6 py-4 text-sm text-right font-medium">
                         <span className={transaction.amount >= 0 ? 'text-emerald-600' : 'text-red-600'}>
                           {transaction.currency} {Math.abs(transaction.amount).toFixed(2)}
