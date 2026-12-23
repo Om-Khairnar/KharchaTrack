@@ -23,7 +23,7 @@ interface Transaction {
   created_at: string;
 }
 
-type GmailConnection = Database['public']['Tables']['gmail_connections']['Row'] | null;
+type EmailSync = Database['public']['Tables']['email_sync_settings']['Row'] | null;
 
 async function getTransactions(userId: string): Promise<Transaction[]> {
   const response = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/transactions`, {
@@ -38,13 +38,13 @@ async function getTransactions(userId: string): Promise<Transaction[]> {
   return data.data || [];
 }
 
-async function getGmailConnection(userId: string): Promise<GmailConnection> {
+async function getEmailSync(userId: string): Promise<EmailSync> {
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase
-    .from('gmail_connections')
+    .from('email_sync_settings')
     .select('*')
     .eq('user_id', userId)
-    .eq('is_active', true)
+    .eq('enabled', true)
     .single();
   return error ? null : data;
 }
@@ -61,7 +61,7 @@ export default async function Dashboard() {
 
   const userId = user.id;
   const transactions = await getTransactions(userId);
-  const gmailConnection = await getGmailConnection(userId);
+  const emailSync = await getEmailSync(userId);
 
   const totalIncome = transactions
     .filter(t => t.amount > 0)
@@ -150,27 +150,24 @@ export default async function Dashboard() {
           </div>
         </div>
 
-        {/* Gmail Integration Section */}
+        {/* Email Sync Section */}
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 mb-8">
           <div className="p-6 border-b border-gray-100">
             <h2 className="text-xl font-semibold text-gray-900 flex items-center gap-3">
               <svg className="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M20 12H4l16-8v16z"/>
               </svg>
-              Gmail Integration
-              {gmailConnection?.is_active ? (
-                <span className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-xs font-medium">Connected</span>
+              Expense Tracking
+              {emailSync?.enabled ? (
+                <span className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-xs font-medium">Active</span>
               ) : (
-                <span className="bg-gray-100 text-gray-600 px-3 py-1 rounded-full text-xs font-medium">Not Connected</span>
+                <span className="bg-gray-100 text-gray-600 px-3 py-1 rounded-full text-xs font-medium">Set Up</span>
               )}
             </h2>
           </div>
 
           <div className="p-6">
-            <GmailActions
-              isConnected={gmailConnection?.is_active ?? false}
-              lastSync={gmailConnection?.expires_at ?? null}
-            />
+            <GmailActions emailSync={emailSync} />
           </div>
         </div>
 

@@ -5,7 +5,9 @@ import { useRouter, usePathname } from 'next/navigation';
 import { getBrowserClient } from '@/lib/supabase-client';
 
 export default function AuthPage() {
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -13,8 +15,7 @@ export default function AuthPage() {
   const router = useRouter();
   const pathname = usePathname();
 
-  // Get the singleton supabase client - no need for useMemo or ref since getBrowserClient()
-  // already implements singleton pattern at module level
+  // Get the singleton supabase client
   const supabase = getBrowserClient();
 
   // Check if user is already authenticated and redirect to dashboard
@@ -37,7 +38,7 @@ export default function AuthPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router, pathname]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
 
     if (loading) return; // Prevent double clicks
@@ -47,25 +48,47 @@ export default function AuthPage() {
     setMessage('');
 
     try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: window.location.origin + '/auth',
-        },
-      });
+      if (isSignUp) {
+        // Sign up with username/password
+        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { name },
+            emailRedirectTo: window.location.origin + '/auth'
+          }
+        });
 
-      if (error) {
-        // Handle specific Supabase error codes
-        if (error.code === 'over_email_send_rate_limit') {
-          setError('Too many login attempts. Please wait a few minutes before trying again, or use a different email address.');
+        if (signUpError) {
+          if (signUpError.code === 'user_already_exists') {
+            setError('Email already registered. Please sign in instead.');
+            setIsSignUp(false);
+          } else {
+            setError(signUpError.message);
+          }
+        } else if (signUpData?.session) {
+          // User was auto-logged in (email confirmation is disabled in your project)
+          router.replace('/dashboard');
         } else {
-          setError(error.message);
+          // Email confirmation is enabled - need to verify first
+          setMessage('Account created! Check your email for a verification link. Click it, then return here to sign in.');
+          setIsSignUp(false); // Auto-switch to sign in tab
         }
       } else {
-        setMessage('Check your email for a magic link to continue!');
+        // Sign in with username/password
+        const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+
+        if (signInError) {
+          setError(signInError.message);
+        } else {
+          // Redirect to dashboard on successful login
+          router.replace('/dashboard');
+        }
       }
     } catch (err: unknown) {
-      // Handle network errors (like 429 rate limit)
       const errorMessage = err instanceof Error ? err.message : 'Network error. Please try again later.';
       setError(errorMessage);
     } finally {
@@ -97,7 +120,9 @@ export default function AuthPage() {
               <span className="text-2xl font-bold text-white">₹</span>
             </div>
             <h1 className="text-3xl font-bold text-gray-900 mb-2">KharchaTrack</h1>
-            <p className="text-gray-600">Login to your expense tracker</p>
+            <p className="text-gray-600">
+              {isSignUp ? 'Create your account to get started' : 'Welcome back! Login to your account'}
+            </p>
           </div>
 
           {/* Message/Error Alerts */}
@@ -119,8 +144,27 @@ export default function AuthPage() {
             </div>
           )}
 
-          {/* Sign-in Form */}
-          <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Sign-in/Sign-up Form */}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Name field (only for sign up) */}
+            {isSignUp && (
+              <div>
+                <label htmlFor="name" className="sr-only">
+                  Name
+                </label>
+                <input
+                  id="name"
+                  type="text"
+                  autoComplete="name"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+                  placeholder="Your name"
+                />
+              </div>
+            )}
+
             <div>
               <label htmlFor="email" className="sr-only">
                 Email address
@@ -137,12 +181,29 @@ export default function AuthPage() {
               />
             </div>
 
+            <div>
+              <label htmlFor="password" className="sr-only">
+                Password
+              </label>
+              <input
+                id="password"
+                type="password"
+                autoComplete={isSignUp ? "new-password" : "current-password"}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+                placeholder={isSignUp ? "Create a password (min 6 characters)" : "Enter your password"}
+              />
+            </div>
+
             <button
               type="submit"
               disabled={loading}
               className="w-full py-3 px-8 text-lg font-medium text-white bg-blue-600 rounded-full hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? 'Sending magic link...' : 'Sign In'}
+              {loading ? (isSignUp ? 'Creating account...' : 'Signing in...') : (isSignUp ? 'Sign Up' : 'Sign In')}
             </button>
           </form>
 
@@ -155,45 +216,6 @@ export default function AuthPage() {
               {isSignUp ? 'Already have an account? Sign In' : "Don't have an account? Sign Up"}
             </button>
           </div>
-
-          {/* Divider */}
-          <div className="mt-8 relative">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-200" />
-            </div>
-            <div className="relative flex justify-center text-sm text-gray-500">
-              <span className="bg-white px-3">Or continue with</span>
-            </div>
-          </div>
-
-          {/* Google Sign-in Button */}
-          <button
-            onClick={() => {
-              // Google sign-in would go here
-              console.log('Google sign-in clicked');
-            }}
-            className="mt-6 w-full flex items-center justify-center py-3 px-4 border border-gray-300 rounded-full text-gray-700 hover:bg-gray-50 transition-colors"
-          >
-            <svg className="w-5 h-5 mr-3" viewBox="0 0 24 24">
-              <path
-                fill="#4285F4"
-                d="M22.56 12.25c0-.78-.07-1.53-.2-2.24H12v4.28h5.92c-.26 1.37-1.04 2.53-2.05 3.31v2.77h3.37c1.57-1.45 2.6-3.31 2.6-5.42z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 23c2.97 0 5.46-1.28 6.94-3.41-2.18-.79-4.18-2.27-5.56-3.91-1.57 1.5-3.62 2.49-5.76 2.56-2.14.08-4.15-.92-5.34-2.54-1.26 2.17-1.26 4.57-.26 6.31h5.92z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.56 14.81c-.23-.67-.34-1.38-.34-2.12s.11-1.45.34-2.12V8.07H2.18C1.43 9.77 1 11.51 1 13.47c0 2.19.83 4.29 2.35 5.92h5.92z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 5.38c1.64 0 3.11.58 4.3 1.56 1.24-.47 2.62-.72 3.98-.72.14 0 .28.01.42.02C16.75 7.13 14.95 8.34 12 9.14V5.38z"
-              />
-            </svg>
-            Continue with Google
-          </button>
         </div>
       </div>
     </main>

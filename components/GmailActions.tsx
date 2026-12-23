@@ -1,75 +1,166 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { getBrowserClient } from '@/lib/supabase-client';
+import { Database } from '@/types/database';
 
 interface GmailActionsProps {
-  isConnected?: boolean;
-  lastSync?: string | null;
+  emailSync?: Database['public']['Tables']['email_sync_settings']['Row'] | null;
 }
 
-export default function GmailActions({ isConnected = false, lastSync = null }: GmailActionsProps) {
+export default function GmailActions({ emailSync }: GmailActionsProps) {
   const [loading, setLoading] = useState<string | null>(null);
+  const [email, setEmail] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [savedEmail, setSavedEmail] = useState(emailSync?.email_address || '');
+
+  // Sync local email state with parent
+  useEffect(() => {
+    if (emailSync?.email_address) {
+      setSavedEmail(emailSync.email_address);
+    }
+  }, [emailSync]);
 
   const handleSync = async () => {
     setLoading('sync');
+    setMessage('');
+    setError('');
     try {
-      const response = await fetch('/api/gmail/fetch-emails');
-      if (response.ok) {
-        window.location.reload();
+      const supabase = getBrowserClient();
+      const { data: { user } } = await supabase.auth.getUser();
+
+      if (!user) {
+        setError('You must be logged in to sync expenses');
+        setLoading(null);
+        return;
       }
-    } catch (err) {
-      console.error('Sync failed:', err);
+
+      // Save the email to sync settings
+      const { error: updateError } = await supabase
+        .from('email_sync_settings' as any)
+        .upsert({
+          user_id: user.id,
+          email_address: savedEmail,
+          enabled: true
+        } as any);
+
+      if (updateError) {
+        setError(updateError.message);
+      } else {
+        setMessage('Email saved! Expenses will be synced automatically.');
+      }
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : 'Sync failed';
+      setError(errorMessage);
     } finally {
       setLoading(null);
     }
   };
 
-  const handleConnect = async () => {
-    setLoading('connect');
+  const handleAddEmail = async () => {
+    if (!email.trim()) {
+      setError('Please enter an email address');
+      return;
+    }
+
+    setLoading('add');
+    setMessage('');
+    setError('');
     try {
-      const response = await fetch('/api/auth/gmail/connect', { method: 'POST' });
-      const data = await response.json();
-      if (data.url) {
-        window.location.href = data.url;
+      const supabase = getBrowserClient();
+      const { data: { user } } = await supabase.auth.getUser();
+
+      if (!user) {
+        setError('You must be logged in to save email');
+        setLoading(null);
+        return;
       }
-    } catch (err) {
-      console.error('Failed to connect Gmail:', err);
+
+      const res = await fetch('/api/sync-email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': user.id
+        },
+        body: JSON.stringify({ email: email.trim() })
+      });
+
+      if (res.ok) {
+        setMessage('Email added successfully!');
+        setSavedEmail(email.trim());
+        setEmail('');
+      } else {
+        const data = await res.json();
+        setError(data.error || 'Failed to save email');
+      }
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : 'Network error';
+      setError(errorMessage);
     } finally {
       setLoading(null);
     }
   };
 
-  if (isConnected) {
+  if (savedEmail) {
     return (
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-gray-700 mb-2">Your Gmail is connected and ready to sync expenses automatically.</p>
-          <p className="text-sm text-gray-500">Last sync: {lastSync ? new Date(lastSync).toLocaleDateString() : 'N/A'}</p>
+      <div className="space-y-4">
+        <div className="flex items-center space-x-3">
+          <span className="text-2xl">📧</span>
+          <div>
+            <p className="text-gray-700 font-medium">Expense Email: {savedEmail}</p>
+            <p className="text-sm text-gray-500">
+              Expenses will be tracked from this email
+            </p>
+          </div>
         </div>
         <button
           onClick={handleSync}
           disabled={loading === 'sync'}
-          className="px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="w-full px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {loading === 'sync' ? 'Syncing...' : 'Sync Now'}
+          {loading === 'sync' ? 'Setting up...' : 'Save Email Address'}
         </button>
       </div>
     );
   }
 
   return (
-    <div className="flex items-center justify-between">
+    <div className="space-y-4">
       <div>
-        <p className="text-gray-700 mb-2">Connect your Gmail account to automatically track expenses from your emails.</p>
-        <p className="text-sm text-gray-500">We'll only access your transactional emails.</p>
+        <p className="text-gray-700 mb-2">Add an email address to track expenses automatically.</p>
+        <p className="text-sm text-gray-500">Enter a transactional email (like purchases, receipts, etc.)</p>
       </div>
-      <button
-        onClick={handleConnect}
-        disabled={loading === 'connect'}
-        className="px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {loading === 'connect' ? 'Connecting...' : 'Connect Gmail'}
-      </button>
+
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 p-3 rounded-lg text-sm">
+          {error}
+        </div>
+      )}
+
+      {message && (
+        <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 p-3 rounded-lg text-sm">
+          {message}
+        </div>
+      )}
+
+      <div className="flex space-x-2">
+        <input
+          type="email"
+          placeholder="your@email.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className="flex-1 px-4 py-2 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
+          disabled={loading === 'add'}
+        />
+        <button
+          onClick={handleAddEmail}
+          disabled={loading === 'add'}
+          className="px-4 py-2 bg-blue-600 text-white rounded-full hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {loading === 'add' ? 'Saving...' : 'Add'}
+        </button>
+      </div>
     </div>
   );
 }
