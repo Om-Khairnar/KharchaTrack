@@ -49,8 +49,7 @@ export default function AuthPage() {
       if (signInError) {
         setError(signInError.message);
       } else {
-        // DIRECT REDIRECT TO DASHBOARD - NO REFRESH
-        window.location.href = '/dashboard';
+        router.push('/dashboard');
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error');
