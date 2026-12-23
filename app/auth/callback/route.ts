@@ -1,8 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
@@ -18,33 +14,36 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const supabase = createClient(supabaseUrl, supabaseAnonKey);
-
-    // Get the current session to find the user
-    const { data: { session } } = await supabase.auth.getSession();
-
-    if (!session?.user) {
-      // Redirect to auth page for sign-in
-      return NextResponse.redirect(new URL('/auth', request.url), 302);
-    }
-
     // Exchange the authorization code for tokens
-    const response = await fetch('/api/auth/gmail/exchange', {
+    const response = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
-        'x-user-id': session.user.id
+        'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: JSON.stringify({ code }),
+      body: new URLSearchParams({
+        client_id: process.env.GMAIL_CLIENT_ID!,
+        client_secret: process.env.GMAIL_CLIENT_SECRET!,
+        code,
+        grant_type: 'authorization_code',
+        redirect_uri: process.env.GOOGLE_REDIRECT_URI!,
+      }),
     });
 
     if (!response.ok) {
-      const data = await response.json();
-      return NextResponse.json({ error: data.error || 'Failed to exchange code' }, { status: 500 });
+      const error = await response.json();
+      return NextResponse.json({ error: 'Failed to exchange code', details: error }, { status: 500 });
     }
 
-    // Redirect to dashboard with success message
-    return NextResponse.redirect(new URL('/dashboard?message=gmail_connected', request.url), 302);
+    const tokenData = await response.json();
+    const { access_token, refresh_token, expires_in } = tokenData;
+
+    // Return the tokens so frontend can handle saving
+    return NextResponse.json({
+      success: true,
+      access_token,
+      refresh_token,
+      expires_in
+    });
   } catch (err: any) {
     console.error('OAuth callback error:', err);
     return NextResponse.json({ error: err.message || 'Internal server error' }, { status: 500 });

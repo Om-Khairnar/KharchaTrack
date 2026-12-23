@@ -7,7 +7,7 @@ const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 export async function GET(request: NextRequest) {
   try {
     const userId = request.headers.get('x-user-id');
-    
+
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -17,12 +17,12 @@ export async function GET(request: NextRequest) {
     const offset = parseInt(searchParams.get('offset') || '0');
 
     const supabase = createClient(supabaseUrl, supabaseServiceRoleKey);
-    
+
     const { data, error } = await supabase
       .from('transactions')
       .select('*')
       .eq('user_id', userId)
-      .order('date', { ascending: false })
+      .order('transaction_date', { ascending: false })
       .range(offset, offset + limit - 1);
 
     if (error) {
@@ -38,25 +38,25 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const userId = request.headers.get('x-user-id');
-    
+
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
     const body = await request.json();
-    const { 
-      gmail_message_id, 
-      sender, 
-      subject, 
-      amount, 
-      currency, 
-      date, 
+    const {
+      gmail_message_id,
+      sender,
+      subject,
+      amount,
+      currency,
+      date,
       description,
-      category 
+      category
     } = body;
 
     const supabase = createClient(supabaseUrl, supabaseServiceRoleKey);
-    
+
     const { data, error } = await supabase.from('transactions').insert({
       user_id: userId,
       gmail_message_id,
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
       description,
       category,
       status: 'pending'
-    }).select();
+    } as any).select();
 
     if (error) {
       return NextResponse.json({ error: 'Failed to save transaction', details: error.message }, { status: 500 });

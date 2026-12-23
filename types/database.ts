@@ -27,6 +27,53 @@ export type Database = {
           updated_at?: string;
         };
       };
+      transactions: {
+        Row: {
+          id: string;
+          user_id: string;
+          gmail_message_id: string;
+          amount: number;
+          currency: string;
+          description: string;
+          merchant: string | null;
+          transaction_date: string;
+          category: string | null;
+          category_confidence: number | null;
+          raw_email_content: string;
+          processed_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          gmail_message_id: string;
+          amount: number;
+          currency?: string;
+          description: string;
+          merchant?: string | null;
+          transaction_date?: string;
+          category?: string | null;
+          category_confidence?: number | null;
+          raw_email_content: string;
+          processed_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          gmail_message_id?: string;
+          amount?: number;
+          currency?: string;
+          description?: string;
+          merchant?: string | null;
+          transaction_date?: string;
+          category?: string | null;
+          category_confidence?: number | null;
+          raw_email_content?: string;
+          processed_at?: string | null;
+          created_at?: string;
+        };
+      };
       gmail_connections: {
         Row: {
           id: string;
@@ -60,53 +107,6 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           is_active?: boolean;
-        };
-      };
-      transactions: {
-        Row: {
-          id: string;
-          user_id: string;
-          gmail_message_id: string;
-          amount: number;
-          currency: string;
-          description: string;
-          merchant: string | null;
-          transaction_date: string;
-          category: string | null;
-          category_confidence: number | null;
-          raw_email_content: string;
-          processed_at: string | null;
-          created_at: string;
-        };
-        Insert: {
-          id?: string;
-          user_id: string;
-          gmail_message_id: string;
-          amount: number;
-          currency: string;
-          description: string;
-          merchant?: string | null;
-          transaction_date: string;
-          category?: string | null;
-          category_confidence?: number | null;
-          raw_email_content: string;
-          processed_at?: string | null;
-          created_at?: string;
-        };
-        Update: {
-          id?: string;
-          user_id?: string;
-          gmail_message_id?: string;
-          amount?: number;
-          currency?: string;
-          description?: string;
-          merchant?: string | null;
-          transaction_date?: string;
-          category?: string | null;
-          category_confidence?: number | null;
-          raw_email_content?: string;
-          processed_at?: string | null;
-          created_at?: string;
         };
       };
       subscriptions: {
@@ -172,7 +172,7 @@ export type Database = {
       };
     };
     Views: {};
-        Functions: {};
-        Enums: {};
+    Functions: {};
+    Enums: {};
   };
 };

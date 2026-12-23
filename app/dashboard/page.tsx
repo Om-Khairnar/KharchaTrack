@@ -1,16 +1,15 @@
-import { createServerSupabaseClient } from '@/lib/supabase';
+import { createServerSupabaseClient, getSessionUser } from '@/lib/supabase';
 import { redirect } from 'next/navigation';
-import { Database } from '@/types/database';
-import GmailActions from '@/components/GmailActions';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-// Match the actual database schema
 interface Transaction {
   id: string;
   user_id: string;
   gmail_message_id: string;
+  sender?: string;
+  subject?: string;
   amount: number;
   currency: string;
   description: string;
@@ -22,8 +21,6 @@ interface Transaction {
   processed_at: string | null;
   created_at: string;
 }
-
-type EmailSync = Database['public']['Tables']['email_sync_settings']['Row'] | null;
 
 async function getTransactions(userId: string): Promise<Transaction[]> {
   const response = await fetch(`${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/api/transactions`, {
@@ -38,22 +35,8 @@ async function getTransactions(userId: string): Promise<Transaction[]> {
   return data.data || [];
 }
 
-async function getEmailSync(userId: string): Promise<EmailSync> {
-  const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from('email_sync_settings')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('enabled', true)
-    .single();
-  return error ? null : data;
-}
-
 export default async function Dashboard() {
-  const supabase = await createServerSupabaseClient();
-
-  // Security best practice: use getUser() instead of getSession() to validate token with Supabase Auth server
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getSessionUser();
 
   if (!user) {
     redirect('/auth');
@@ -61,11 +44,10 @@ export default async function Dashboard() {
 
   const userId = user.id;
   const transactions = await getTransactions(userId);
-  const emailSync = await getEmailSync(userId);
 
   const totalIncome = transactions
     .filter(t => t.amount > 0)
-    .reduce((sum, t) => sum + t.amount, 0);
+    .reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
   const totalExpense = transactions
     .filter(t => t.amount < 0)
@@ -86,7 +68,7 @@ export default async function Dashboard() {
           <div className="flex items-center space-x-4">
             <div className="text-right">
               <p className="text-sm text-gray-600">Welcome back</p>
-              <p className="font-medium text-gray-900">{user.email}</p>
+              <p className="font-medium text-gray-900">{user.email?.split('@')[0] || 'User'}</p>
             </div>
             <form action="/api/logout" method="POST">
               <button
@@ -107,14 +89,13 @@ export default async function Dashboard() {
               <h3 className="text-sm font-medium text-gray-500 uppercase tracking-wide">Total Balance</h3>
             </div>
             <p className="text-2xl font-bold text-gray-900 mb-2">
-              ₹{totalIncome - totalExpense}
+              ₹{Math.abs(totalIncome - totalExpense).toLocaleString()}
             </p>
-            <div className="w-full bg-gray-200 rounded-full h-2">
-              <div
-                className="bg-gradient-to-r from-blue-600 to-indigo-600 h-2 rounded-full transition-all duration-300"
-                style={{ width: `${Math.min(100, Math.abs(totalIncome - totalExpense) / Math.max(totalIncome, totalExpense) * 100)}%` }}
-              ></div>
-            </div>
+            {totalIncome > totalExpense ? (
+              <p className="text-sm text-emerald-600">Net Income</p>
+            ) : (
+              <p className="text-sm text-red-600">Net Expense</p>
+            )}
           </div>
 
           {/* Income Card */}
@@ -123,14 +104,14 @@ export default async function Dashboard() {
               <h3 className="text-sm font-medium text-gray-500 uppercase tracking-wide">Total Income</h3>
               <div className="w-8 h-8 bg-emerald-100 rounded-full flex items-center justify-center">
                 <svg className="w-4 h-4 text-emerald-600" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12 4v16m8-8H4"/>
+                  <path d="M12 4v16m8-8H4l16-8v16z"/>
                 </svg>
               </div>
             </div>
             <p className="text-2xl font-bold text-emerald-600 mb-2">
               ₹{totalIncome.toLocaleString()}
             </p>
-            <p className="text-sm text-gray-500">+ This month</p>
+            <p className="text-sm text-gray-500">Total income tracked</p>
           </div>
 
           {/* Expense Card */}
@@ -139,35 +120,14 @@ export default async function Dashboard() {
               <h3 className="text-sm font-medium text-gray-500 uppercase tracking-wide">Total Expense</h3>
               <div className="w-8 h-8 bg-red-100 rounded-full flex items-center justify-center">
                 <svg className="w-4 h-4 text-red-600" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12 4v16m8-8H4"/>
+                  <path d="M12 4v16m8-8H4l16-8v16z"/>
                 </svg>
               </div>
             </div>
             <p className="text-2xl font-bold text-red-600 mb-2">
-              -₹{totalExpense.toLocaleString()}
+              ₹{totalExpense.toLocaleString()}
             </p>
-            <p className="text-sm text-gray-500">+ This month</p>
-          </div>
-        </div>
-
-        {/* Email Sync Section */}
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 mb-8">
-          <div className="p-6 border-b border-gray-100">
-            <h2 className="text-xl font-semibold text-gray-900 flex items-center gap-3">
-              <svg className="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M20 12H4l16-8v16z"/>
-              </svg>
-              Expense Tracking
-              {emailSync?.enabled ? (
-                <span className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-xs font-medium">Active</span>
-              ) : (
-                <span className="bg-gray-100 text-gray-600 px-3 py-1 rounded-full text-xs font-medium">Set Up</span>
-              )}
-            </h2>
-          </div>
-
-          <div className="p-6">
-            <GmailActions emailSync={emailSync} />
+            <p className="text-sm text-gray-500">Total expenses tracked</p>
           </div>
         </div>
 
@@ -206,7 +166,7 @@ export default async function Dashboard() {
                         {new Date(transaction.transaction_date).toLocaleDateString()}
                       </td>
                       <td className="px-6 py-4 text-sm text-gray-900 font-medium">{transaction.merchant || '-'}</td>
-                      <td className="px-6 py-4 text-sm text-gray-500">{transaction.description}</td>
+                      <td className="px-6 py-4 text-sm text-gray-500">{transaction.description || transaction.subject || '-'}</td>
                       <td className="px-6 py-4 text-sm text-right font-medium">
                         <span className={transaction.amount >= 0 ? 'text-emerald-600' : 'text-red-600'}>
                           {transaction.currency} {Math.abs(transaction.amount).toFixed(2)}

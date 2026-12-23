@@ -1,26 +1,26 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { getBrowserClient } from '@/lib/supabase-client';
-import { Database } from '@/types/database';
 
 interface GmailActionsProps {
-  emailSync?: Database['public']['Tables']['email_sync_settings']['Row'] | null;
+  emailSync?: {
+    id: string;
+    user_id: string;
+    email_address: string;
+    label_ids?: string[];
+    last_synced_at: string | null;
+    sync_frequency_minutes?: number;
+    enabled: boolean;
+    created_at: string;
+  } | null;
 }
 
 export default function GmailActions({ emailSync }: GmailActionsProps) {
   const [loading, setLoading] = useState<string | null>(null);
-  const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [savedEmail, setSavedEmail] = useState(emailSync?.email_address || '');
-
-  // Sync local email state with parent
-  useEffect(() => {
-    if (emailSync?.email_address) {
-      setSavedEmail(emailSync.email_address);
-    }
-  }, [emailSync]);
 
   const handleSync = async () => {
     setLoading('sync');
@@ -38,12 +38,12 @@ export default function GmailActions({ emailSync }: GmailActionsProps) {
 
       // Save the email to sync settings
       const { error: updateError } = await supabase
-        .from('email_sync_settings' as any)
+        .from('email_sync_settings')
         .upsert({
           user_id: user.id,
-          email_address: savedEmail,
+          email_address: savedEmail || 'user@example.com',
           enabled: true
-        } as any);
+        });
 
       if (updateError) {
         setError(updateError.message);
@@ -59,7 +59,7 @@ export default function GmailActions({ emailSync }: GmailActionsProps) {
   };
 
   const handleAddEmail = async () => {
-    if (!email.trim()) {
+    if (!savedEmail.trim()) {
       setError('Please enter an email address');
       return;
     }
@@ -77,22 +77,40 @@ export default function GmailActions({ emailSync }: GmailActionsProps) {
         return;
       }
 
-      const res = await fetch('/api/sync-email', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': user.id
-        },
-        body: JSON.stringify({ email: email.trim() })
-      });
+      // First check if sync settings exists
+      const { data: existingSettings } = await supabase
+        .from('email_sync_settings')
+        .select('id')
+        .eq('user_id', user.id)
+        .single();
 
-      if (res.ok) {
-        setMessage('Email added successfully!');
-        setSavedEmail(email.trim());
-        setEmail('');
+      if (existingSettings) {
+        // Update existing settings
+        const { error: updateError } = await supabase
+          .from('email_sync_settings')
+          .update({ email_address: savedEmail })
+          .eq('user_id', user.id);
+
+        if (updateError) {
+          setError(updateError.message);
+        } else {
+          setMessage('Email updated successfully!');
+        }
       } else {
-        const data = await res.json();
-        setError(data.error || 'Failed to save email');
+        // Create new settings
+        const { error: insertError } = await supabase
+          .from('email_sync_settings')
+          .insert({
+            user_id: user.id,
+            email_address: savedEmail,
+            enabled: true
+          });
+
+        if (insertError) {
+          setError(insertError.message);
+        } else {
+          setMessage('Email added successfully!');
+        }
       }
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : 'Network error';
@@ -148,8 +166,8 @@ export default function GmailActions({ emailSync }: GmailActionsProps) {
         <input
           type="email"
           placeholder="your@email.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          value={savedEmail}
+          onChange={(e) => setSavedEmail(e.target.value)}
           className="flex-1 px-4 py-2 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
           disabled={loading === 'add'}
         />

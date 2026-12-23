@@ -16,3 +16,14 @@ export const createServerSupabaseClient = async () => {
     }
   );
 };
+
+// Helper to get the current authenticated user
+export const getSessionUser = async () => {
+  const supabase = await createServerSupabaseClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  if (error) {
+    console.error('Error getting user:', error);
+    return null;
+  }
+  return user;
+};

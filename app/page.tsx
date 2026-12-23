@@ -67,7 +67,7 @@ export default function Home() {
         </a>
       </section>
 
-      {/* How It Works Section */}
+      {/* Dashboard Preview */}
       <section className="border-y border-gray-200 bg-white">
         <div className="mx-auto max-w-5xl px-6 py-20">
           <h2 className="font-serif text-3xl text-gray-900">From email to report in three steps</h2>
@@ -169,9 +169,9 @@ export default function Home() {
             © {new Date().getFullYear()} KharchaTrack. All rights reserved.
           </span>
           <div className="flex space-x-4">
-            <Link href="/privacy" className="hover:text-gray-700">Privacy</Link>
             <Link href="/terms" className="hover:text-gray-700">Terms</Link>
-            <Link href="mailto:support@kharchatrack.com" className="hover:text-gray-700">Contact</Link>
+            <Link href="/privacy" className="hover:text-gray-700">Privacy</Link>
+            <a href="mailto:support@kharchatrack.com" className="hover:text-gray-700">Contact</a>
           </div>
         </div>
       </footer>
