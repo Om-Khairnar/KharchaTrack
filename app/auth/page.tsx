@@ -13,32 +13,33 @@ export default function AuthPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [shouldRedirect, setShouldRedirect] = useState(false);
   const router = useRouter();
-  const hasRedirected = useRef(false);
 
-  // Debug: Log component mount
+  // Handle redirect in useEffect to prevent render loop
   useEffect(() => {
-    console.log('[AuthPage] Component mounted');
-    console.log('[AuthPage] Supabase client:', !!supabase);
-    console.log('[AuthPage] NEXT_PUBLIC_SUPABASE_URL:', !!process.env.NEXT_PUBLIC_SUPABASE_URL);
+    if (shouldRedirect) {
+      console.log('[AuthPage] Redirecting to dashboard');
+      router.replace('/dashboard');
+    }
+  }, [shouldRedirect]);
 
+  // Set up subscription on mount
+  useEffect(() => {
     if (!supabase || !process.env.NEXT_PUBLIC_SUPABASE_URL) {
-      console.error('[AuthPage] Missing required environment');
       return;
     }
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       console.log('[AuthPage] Auth event:', event, 'User:', session?.user?.id);
 
-      // Prevent double redirect
-      if (event === 'SIGNED_IN' && session?.user && !hasRedirected.current) {
-        hasRedirected.current = true;
-        router.replace('/dashboard');
+      // Trigger redirect via state change (not direct router.replace)
+      if (event === 'SIGNED_IN' && session?.user) {
+        setShouldRedirect(true);
       }
     });
 
     return () => {
-      console.log('[AuthPage] Cleaning up subscription');
       subscription.unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -67,7 +68,6 @@ export default function AuthPage() {
         });
 
         if (error) {
-          console.error('[AuthPage] Signup error:', error);
           if (error.code === 'user_already_exists') {
             setError('Email already registered. Please sign in instead.');
             setIsSignUp(false);
@@ -76,10 +76,8 @@ export default function AuthPage() {
           }
         } else if (data?.session) {
           console.log('[AuthPage] Signup successful, redirecting');
-          hasRedirected.current = true;
-          router.replace('/dashboard');
+          setShouldRedirect(true);
         } else {
-          console.log('[AuthPage] Email confirmation required');
           setMessage('Account created! Check your email for a verification link.');
           setIsSignUp(false);
         }
@@ -91,17 +89,14 @@ export default function AuthPage() {
         });
 
         if (error) {
-          console.error('[AuthPage] Signin error:', error);
           setError(error.message);
         } else {
           console.log('[AuthPage] Signin successful, redirecting');
-          hasRedirected.current = true;
-          router.replace('/dashboard');
+          setShouldRedirect(true);
         }
       }
     } catch (err: unknown) {
       const errorMessage = err instanceof Error ? err.message : 'An error occurred';
-      console.error('[AuthPage] Exception:', err);
       setError(errorMessage);
     } finally {
       setLoading(false);
