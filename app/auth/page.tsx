@@ -1,13 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { getBrowserClient } from '@/lib/supabase-client';
-import { Database } from '@/types/database';
-import { createBrowserClient } from '@supabase/ssr';
 
 export default function AuthPage() {
-  const [supabase, setSupabase] = useState<ReturnType<typeof createBrowserClient<Database>> | null>(null);
+  const [supabase] = useState(() => getBrowserClient());
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -16,99 +14,11 @@ export default function AuthPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const router = useRouter();
-  const pathname = usePathname();
 
-  // Initialize supabase client with useState to run only once
+  // Only setup subscription after supabase is ready
   useEffect(() => {
-    setSupabase(getBrowserClient());
-  }, []);
-
-  // Check if user is already authenticated and redirect to dashboard
-  // useEffect(() => {
-  //   let isMounted = true;
-
-  //   const checkAuth = async () => {
-  //     const { data: { session } } = await supabase.auth.getSession();
-
-  //     if (isMounted && session?.user && pathname === '/auth') {
-  //       router.replace('/dashboard');
-  //     }
-  //   };
-
-  //   checkAuth();
-
-  //   return () => {
-  //     isMounted = false;
-  //   };
-  //   // eslint-disable-next-line react-hooks/exhaustive-deps
-  // }, [router, pathname]);
-
-  const handleSubmit = async (e: React.SyntheticEvent) => {
-    e.preventDefault();
-
-    if (loading || !supabase) return; // Prevent double clicks and ensure supabase is ready
-
-    setLoading(true);
-    setError('');
-    setMessage('');
-
-    try {
-      if (!supabase) return;
-
-      if (isSignUp) {
-        // Sign up with username/password
-        const { data: signUpData, error: signUpError } = await supabase!.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { name },
-            emailRedirectTo: window.location.origin + '/auth'
-          }
-        });
-
-        if (signUpError) {
-          if (signUpError.code === 'user_already_exists') {
-            setError('Email already registered. Please sign in instead.');
-            setIsSignUp(false);
-          } else {
-            setError(signUpError.message);
-          }
-        } else if (signUpData?.session) {
-          // User was auto-logged in (email confirmation is disabled in your project)
-          router.replace('/dashboard');
-        } else {
-          // Email confirmation is enabled - need to verify first
-          setMessage('Account created! Check your email for a verification link. Click it, then return here to sign in.');
-          setIsSignUp(false); // Auto-switch to sign in tab
-        }
-      } else {
-        // Sign in with username/password
-        const { data: signInData, error: signInError } = await supabase!.auth.signInWithPassword({
-          email,
-          password,
-        });
-
-        if (signInError) {
-          setError(signInError.message);
-        } else {
-          // Redirect to dashboard on successful login
-          router.replace('/dashboard');
-        }
-      }
-    } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'Network error. Please try again later.';
-      setError(errorMessage);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Listen for auth state changes
-  useEffect(() => {
-    if (!supabase) return;
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event: string, session: { user?: { id: string; email?: string } } | null) => {
-      if (event === 'SIGNED_IN' && session?.user && pathname === '/auth') {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN' && session?.user) {
         router.replace('/dashboard');
       }
     });
@@ -117,13 +27,64 @@ export default function AuthPage() {
       subscription.unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supabase, router, pathname]);
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    if (loading) return;
+
+    setLoading(true);
+    setError('');
+    setMessage('');
+
+    try {
+      if (isSignUp) {
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { name },
+            emailRedirectTo: window.location.origin + '/auth'
+          }
+        });
+
+        if (error) {
+          if (error.code === 'user_already_exists') {
+            setError('Email already registered. Please sign in instead.');
+            setIsSignUp(false);
+          } else {
+            setError(error.message);
+          }
+        } else if (data?.session) {
+          router.replace('/dashboard');
+        } else {
+          setMessage('Account created! Check your email for a verification link.');
+          setIsSignUp(false);
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+
+        if (error) {
+          setError(error.message);
+        } else {
+          router.replace('/dashboard');
+        }
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'An error occurred');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50 flex flex-col">
       <div className="flex-1 flex items-center justify-center px-4">
         <div className="w-full max-w-md">
-          {/* Logo */}
           <div className="text-center mb-10">
             <div className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-full mb-4 shadow-lg">
               <span className="text-2xl font-bold text-white">₹</span>
@@ -134,7 +95,6 @@ export default function AuthPage() {
             </p>
           </div>
 
-          {/* Message/Error Alerts */}
           {message && (
             <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 p-4 rounded-lg mb-6 flex items-center">
               <svg className="w-5 h-5 mr-3 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
@@ -153,14 +113,10 @@ export default function AuthPage() {
             </div>
           )}
 
-          {/* Sign-in/Sign-up Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Name field (only for sign up) */}
             {isSignUp && (
               <div>
-                <label htmlFor="name" className="sr-only">
-                  Name
-                </label>
+                <label htmlFor="name" className="sr-only">Name</label>
                 <input
                   id="name"
                   type="text"
@@ -168,16 +124,14 @@ export default function AuthPage() {
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+                  className="w-full px-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="Your name"
                 />
               </div>
             )}
 
             <div>
-              <label htmlFor="email" className="sr-only">
-                Email address
-              </label>
+              <label htmlFor="email" className="sr-only">Email address</label>
               <input
                 id="email"
                 type="email"
@@ -185,15 +139,13 @@ export default function AuthPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+                className="w-full px-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="Enter your email"
               />
             </div>
 
             <div>
-              <label htmlFor="password" className="sr-only">
-                Password
-              </label>
+              <label htmlFor="password" className="sr-only">Password</label>
               <input
                 id="password"
                 type="password"
@@ -202,7 +154,7 @@ export default function AuthPage() {
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+                className="w-full px-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder={isSignUp ? "Create a password (min 6 characters)" : "Enter your password"}
               />
             </div>
@@ -210,17 +162,16 @@ export default function AuthPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 px-8 text-lg font-medium text-white bg-blue-600 rounded-full hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-3 px-8 text-lg font-medium text-white bg-blue-600 rounded-full hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
             >
               {loading ? (isSignUp ? 'Creating account...' : 'Signing in...') : (isSignUp ? 'Sign Up' : 'Sign In')}
             </button>
           </form>
 
-          {/* Toggle Link */}
           <div className="mt-6 text-center">
             <button
               onClick={() => setIsSignUp(!isSignUp)}
-              className="text-sm text-blue-600 hover:text-blue-700 underline hover:no-underline transition-colors"
+              className="text-sm text-blue-600 hover:text-blue-700 underline"
             >
               {isSignUp ? 'Already have an account? Sign In' : "Don't have an account? Sign Up"}
             </button>
