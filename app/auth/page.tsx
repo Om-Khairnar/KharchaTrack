@@ -19,24 +19,24 @@ export default function AuthPage() {
   const supabase = getBrowserClient();
 
   // Check if user is already authenticated and redirect to dashboard
-  useEffect(() => {
-    let isMounted = true;
+  // useEffect(() => {
+  //   let isMounted = true;
 
-    const checkAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+  //   const checkAuth = async () => {
+  //     const { data: { session } } = await supabase.auth.getSession();
 
-      if (isMounted && session?.user && pathname === '/auth') {
-        router.replace('/dashboard');
-      }
-    };
+  //     if (isMounted && session?.user && pathname === '/auth') {
+  //       router.replace('/dashboard');
+  //     }
+  //   };
 
-    checkAuth();
+  //   checkAuth();
 
-    return () => {
-      isMounted = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router, pathname]);
+  //   return () => {
+  //     isMounted = false;
+  //   };
+  //   // eslint-disable-next-line react-hooks/exhaustive-deps
+  // }, [router, pathname]);
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
