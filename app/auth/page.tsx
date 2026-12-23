@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { getBrowserClient } from '@/lib/supabase-client';
 
@@ -13,30 +13,25 @@ export default function AuthPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [shouldRedirect, setShouldRedirect] = useState(false);
   const router = useRouter();
 
-  // Handle redirect in useEffect to prevent render loop
+  // Check if user is already authenticated on mount
   useEffect(() => {
-    if (shouldRedirect) {
-      console.log('[AuthPage] Redirecting to dashboard');
-      router.replace('/dashboard');
-    }
-  }, [shouldRedirect]);
+    const checkSession = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
 
-  // Set up subscription on mount
-  useEffect(() => {
-    if (!supabase || !process.env.NEXT_PUBLIC_SUPABASE_URL) {
-      return;
-    }
+      // If already logged in, redirect immediately
+      if (session?.user) {
+        console.log('[AuthPage] Already authenticated, redirecting');
+        router.replace('/dashboard');
+      }
+    };
+
+    checkSession();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       console.log('[AuthPage] Auth event:', event, 'User:', session?.user?.id);
-
-      // Trigger redirect via state change (not direct router.replace)
-      if (event === 'SIGNED_IN' && session?.user) {
-        setShouldRedirect(true);
-      }
+      // Ignore auth events since we handle session check above
     });
 
     return () => {
@@ -76,7 +71,7 @@ export default function AuthPage() {
           }
         } else if (data?.session) {
           console.log('[AuthPage] Signup successful, redirecting');
-          setShouldRedirect(true);
+          setTimeout(() => router.replace('/dashboard'), 100);
         } else {
           setMessage('Account created! Check your email for a verification link.');
           setIsSignUp(false);
@@ -92,7 +87,7 @@ export default function AuthPage() {
           setError(error.message);
         } else {
           console.log('[AuthPage] Signin successful, redirecting');
-          setShouldRedirect(true);
+          setTimeout(() => router.replace('/dashboard'), 100);
         }
       }
     } catch (err: unknown) {
