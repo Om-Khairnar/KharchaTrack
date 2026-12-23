@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { getBrowserClient } from '@/lib/supabase-client';
 
@@ -14,16 +14,31 @@ export default function AuthPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const router = useRouter();
+  const hasRedirected = useRef(false);
 
-  // Only setup subscription after supabase is ready
+  // Debug: Log component mount
   useEffect(() => {
+    console.log('[AuthPage] Component mounted');
+    console.log('[AuthPage] Supabase client:', !!supabase);
+    console.log('[AuthPage] NEXT_PUBLIC_SUPABASE_URL:', !!process.env.NEXT_PUBLIC_SUPABASE_URL);
+
+    if (!supabase || !process.env.NEXT_PUBLIC_SUPABASE_URL) {
+      console.error('[AuthPage] Missing required environment');
+      return;
+    }
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_IN' && session?.user) {
+      console.log('[AuthPage] Auth event:', event, 'User:', session?.user?.id);
+
+      // Prevent double redirect
+      if (event === 'SIGNED_IN' && session?.user && !hasRedirected.current) {
+        hasRedirected.current = true;
         router.replace('/dashboard');
       }
     });
 
     return () => {
+      console.log('[AuthPage] Cleaning up subscription');
       subscription.unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -33,6 +48,8 @@ export default function AuthPage() {
     e.preventDefault();
 
     if (loading) return;
+
+    console.log('[AuthPage] Submitting:', isSignUp ? 'signup' : 'signin', email);
 
     setLoading(true);
     setError('');
@@ -50,6 +67,7 @@ export default function AuthPage() {
         });
 
         if (error) {
+          console.error('[AuthPage] Signup error:', error);
           if (error.code === 'user_already_exists') {
             setError('Email already registered. Please sign in instead.');
             setIsSignUp(false);
@@ -57,25 +75,34 @@ export default function AuthPage() {
             setError(error.message);
           }
         } else if (data?.session) {
+          console.log('[AuthPage] Signup successful, redirecting');
+          hasRedirected.current = true;
           router.replace('/dashboard');
         } else {
+          console.log('[AuthPage] Email confirmation required');
           setMessage('Account created! Check your email for a verification link.');
           setIsSignUp(false);
         }
       } else {
+        console.log('[AuthPage] Attempting signin...');
         const { error } = await supabase.auth.signInWithPassword({
           email,
           password,
         });
 
         if (error) {
+          console.error('[AuthPage] Signin error:', error);
           setError(error.message);
         } else {
+          console.log('[AuthPage] Signin successful, redirecting');
+          hasRedirected.current = true;
           router.replace('/dashboard');
         }
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'An error occurred');
+      const errorMessage = err instanceof Error ? err.message : 'An error occurred';
+      console.error('[AuthPage] Exception:', err);
+      setError(errorMessage);
     } finally {
       setLoading(false);
     }
