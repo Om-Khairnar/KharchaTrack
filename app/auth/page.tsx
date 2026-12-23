@@ -3,8 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { getBrowserClient } from '@/lib/supabase-client';
+import { Database } from '@/types/database';
+import { createBrowserClient } from '@supabase/ssr';
 
 export default function AuthPage() {
+  const [supabase, setSupabase] = useState<ReturnType<typeof createBrowserClient<Database>> | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -15,8 +18,10 @@ export default function AuthPage() {
   const router = useRouter();
   const pathname = usePathname();
 
-  // Get the singleton supabase client
-  const supabase = getBrowserClient();
+  // Initialize supabase client with useState to run only once
+  useEffect(() => {
+    setSupabase(getBrowserClient());
+  }, []);
 
   // Check if user is already authenticated and redirect to dashboard
   // useEffect(() => {
@@ -41,16 +46,18 @@ export default function AuthPage() {
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
 
-    if (loading) return; // Prevent double clicks
+    if (loading || !supabase) return; // Prevent double clicks and ensure supabase is ready
 
     setLoading(true);
     setError('');
     setMessage('');
 
     try {
+      if (!supabase) return;
+
       if (isSignUp) {
         // Sign up with username/password
-        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+        const { data: signUpData, error: signUpError } = await supabase!.auth.signUp({
           email,
           password,
           options: {
@@ -76,7 +83,7 @@ export default function AuthPage() {
         }
       } else {
         // Sign in with username/password
-        const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+        const { data: signInData, error: signInError } = await supabase!.auth.signInWithPassword({
           email,
           password,
         });
@@ -98,7 +105,9 @@ export default function AuthPage() {
 
   // Listen for auth state changes
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    if (!supabase) return;
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event: string, session: { user?: { id: string; email?: string } } | null) => {
       if (event === 'SIGNED_IN' && session?.user && pathname === '/auth') {
         router.replace('/dashboard');
       }
@@ -108,7 +117,7 @@ export default function AuthPage() {
       subscription.unsubscribe();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router, pathname]);
+  }, [supabase, router, pathname]);
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50 flex flex-col">
